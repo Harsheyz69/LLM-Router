@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     openai_api_key: Optional[str] = Field(default=None)
     anthropic_api_key: Optional[str] = Field(default=None)
     google_api_key: Optional[str] = Field(default=None)
+    huggingface_api_key: Optional[str] = Field(default=None)
 
     # --- Ollama ---
     ollama_base_url: str = Field(default="http://localhost:11434")
@@ -84,6 +85,7 @@ class Settings(BaseSettings):
             "openai": self.openai_api_key,
             "anthropic": self.anthropic_api_key,
             "google": self.google_api_key,
+            "huggingface": self.huggingface_api_key,
         }
         value = key_map.get(provider)
         return bool(value and value.strip())

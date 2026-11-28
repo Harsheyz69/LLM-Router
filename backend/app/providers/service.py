@@ -233,6 +233,7 @@ class ProviderService:
             "openai": self._settings.openai_api_key,
             "anthropic": self._settings.anthropic_api_key,
             "google": self._settings.google_api_key,
+            "huggingface": self._settings.huggingface_api_key,
         }
         return key_map.get(provider)
 

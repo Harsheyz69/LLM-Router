@@ -99,12 +99,14 @@ async def chat(request: ChatRequest) -> ChatResponse | StreamingResponse:
 
     # Build messages for the provider
     messages = [{"role": "user", "content": request.message}]
+    ordered_candidates = _get_routing_policy().get_ordered_candidates(routing_decision)
 
     # Handle streaming
     if request.stream:
         return StreamingResponse(
             _stream_response(
                 routing_decision=routing_decision,
+                ordered_candidates=ordered_candidates,
                 messages=messages,
                 req_id=req_id,
                 conversation_id=conversation_id,
@@ -117,54 +119,50 @@ async def chat(request: ChatRequest) -> ChatResponse | StreamingResponse:
             },
         )
 
-    # Non-streaming response
-    try:
-        provider_response = await _get_provider_service().complete(
-            model=routing_decision.selected_model,
-            messages=messages,
-        )
-    except ProviderError as exc:
-        # Try fallback to another candidate
-        logger.warning(
-            "Provider failed for %s, attempting fallback: %s",
-            routing_decision.selected_model.model_id,
-            str(exc),
-        )
-        fallback_model = _get_routing_policy().get_fallback_model(
-            routing_decision.filter_result.candidates,
-            exclude_model_id=routing_decision.selected_model.model_id,
-        )
-        if fallback_model:
-            try:
-                provider_response = await _get_provider_service().complete(
-                    model=fallback_model,
-                    messages=messages,
-                )
-                # Update routing info to reflect fallback
-                routing_decision.selected_model = fallback_model
+    # Non-streaming response: try ranked compatible candidates in order
+    provider_response = None
+    failed_models: list[str] = []
+    last_error: ProviderError | None = None
+
+    for idx, candidate in enumerate(ordered_candidates):
+        try:
+            provider_response = await _get_provider_service().complete(
+                model=candidate,
+                messages=messages,
+            )
+            if idx > 0:
+                routing_decision.selected_model = candidate
                 routing_decision.fallback_used = True
                 routing_decision.decision_result.reason = (
-                    f"Fallback to {fallback_model.display_name} "
-                    f"after {exc.model_id} failed"
+                    f"Fallback to {candidate.display_name} "
+                    f"after {', '.join(failed_models)} failed"
                 )
-            except ProviderError as fallback_exc:
-                raise HTTPException(
-                    status_code=502,
-                    detail=ErrorDetail(
-                        error_code="provider_error",
-                        message="All attempted providers failed. Please try again later.",
-                        request_id=req_id,
-                    ).model_dump(),
-                ) from fallback_exc
-        else:
-            raise HTTPException(
-                status_code=502,
-                detail=ErrorDetail(
-                    error_code="provider_error",
-                    message="The model provider is currently unavailable. Please try again later.",
-                    request_id=req_id,
-                ).model_dump(),
-            ) from exc
+            break
+        except ProviderError as exc:
+            last_error = exc
+            failed_models.append(candidate.display_name)
+            logger.warning(
+                "Provider failed for %s (candidate %d/%d): %s",
+                candidate.model_id,
+                idx + 1,
+                len(ordered_candidates),
+                str(exc),
+            )
+
+    if provider_response is None:
+        message = (
+            "All attempted providers failed. Please try again later."
+            if len(ordered_candidates) > 1
+            else "The model provider is currently unavailable. Please try again later."
+        )
+        raise HTTPException(
+            status_code=502,
+            detail=ErrorDetail(
+                error_code="provider_error",
+                message=message,
+                request_id=req_id,
+            ).model_dump(),
+        ) from last_error
 
     routing_info = routing_decision.to_routing_info()
     if routing_decision.fallback_used:
@@ -183,52 +181,105 @@ async def chat(request: ChatRequest) -> ChatResponse | StreamingResponse:
 
 async def _stream_response(
     routing_decision: RoutingDecision,
+    ordered_candidates: list,
     messages: list[dict[str, str]],
     req_id: str,
     conversation_id: str,
 ) -> AsyncIterator[str]:
-    """Generate SSE events for a streaming chat response."""
+    """Generate SSE events for a streaming chat response with pre-token fallback."""
 
     # Event 1: Meta
     meta = StreamMetaEvent(request_id=req_id, conversation_id=conversation_id)
     yield _sse_event("meta", meta.model_dump())
 
-    # Event 2: Routing info
-    routing_info = routing_decision.to_routing_info()
-    routing_event = StreamRoutingEvent(routing=routing_info)
-    yield _sse_event("routing", routing_event.model_dump())
+    failed_models: list[str] = []
+    stream_started = False
 
-    # Event 3+: Token chunks
-    try:
-        async for chunk in _get_provider_service().stream_complete(
-            model=routing_decision.selected_model,
+    for idx, candidate in enumerate(ordered_candidates):
+        stream = _get_provider_service().stream_complete(
+            model=candidate,
             messages=messages,
-        ):
-            yield _sse_event("token", {"text": chunk})
+        )
+        try:
+            first_chunk = await anext(stream)
+        except StopAsyncIteration:
+            failed_models.append(candidate.display_name)
+            logger.warning(
+                "Empty stream for %s (candidate %d/%d) request_id=%s",
+                candidate.model_id,
+                idx + 1,
+                len(ordered_candidates),
+                req_id,
+            )
+            continue
+        except ProviderError as exc:
+            failed_models.append(candidate.display_name)
+            logger.warning(
+                "Stream failed before first token for %s (candidate %d/%d): %s request_id=%s",
+                candidate.model_id,
+                idx + 1,
+                len(ordered_candidates),
+                str(exc),
+                req_id,
+            )
+            continue
+        except Exception:
+            error = StreamErrorEvent(
+                error_code="internal_error",
+                message="An unexpected error occurred during streaming.",
+            )
+            yield _sse_event("error", error.model_dump())
+            logger.exception("Unexpected stream error request_id=%s", req_id)
+            return
 
-        # Event N: Done
-        done = StreamDoneEvent(latency_ms=None)
-        yield _sse_event("done", done.model_dump())
+        # Candidate succeeded in producing first chunk — commit routing info and stream
+        stream_started = True
+        if idx > 0:
+            routing_decision.selected_model = candidate
+            routing_decision.fallback_used = True
+            routing_decision.decision_result.reason = (
+                f"Fallback to {candidate.display_name} "
+                f"after {', '.join(failed_models)} failed"
+            )
 
-    except ProviderError as exc:
+        routing_info = routing_decision.to_routing_info()
+        routing_event = StreamRoutingEvent(routing=routing_info)
+        yield _sse_event("routing", routing_event.model_dump())
+        yield _sse_event("token", {"text": first_chunk})
+
+        try:
+            async for chunk in stream:
+                yield _sse_event("token", {"text": chunk})
+
+            done = StreamDoneEvent(latency_ms=None)
+            yield _sse_event("done", done.model_dump())
+        except ProviderError as exc:
+            error = StreamErrorEvent(
+                error_code="provider_error",
+                message="The model encountered an error while generating. Please try again.",
+            )
+            yield _sse_event("error", error.model_dump())
+            logger.warning(
+                "Mid-stream error for %s: %s request_id=%s",
+                candidate.model_id,
+                str(exc),
+                req_id,
+            )
+        except Exception:
+            error = StreamErrorEvent(
+                error_code="internal_error",
+                message="An unexpected error occurred during streaming.",
+            )
+            yield _sse_event("error", error.model_dump())
+            logger.exception("Unexpected mid-stream error request_id=%s", req_id)
+        return
+
+    if not stream_started:
         error = StreamErrorEvent(
             error_code="provider_error",
-            message="The model encountered an error while generating. Please try again.",
+            message="All attempted providers failed. Please try again later.",
         )
         yield _sse_event("error", error.model_dump())
-        logger.warning(
-            "Stream error for %s: %s request_id=%s",
-            routing_decision.selected_model.model_id,
-            str(exc),
-            req_id,
-        )
-    except Exception as exc:
-        error = StreamErrorEvent(
-            error_code="internal_error",
-            message="An unexpected error occurred during streaming.",
-        )
-        yield _sse_event("error", error.model_dump())
-        logger.exception("Unexpected stream error request_id=%s", req_id)
 
 
 def _sse_event(event_type: str, data: dict) -> str:

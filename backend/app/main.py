@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
 
     # Log provider availability (without revealing keys)
-    for provider in ["openai", "anthropic", "google"]:
+    for provider in ["openai", "anthropic", "google", "huggingface"]:
         configured = settings.has_provider_key(provider)
         logger.info("Provider %s: %s", provider, "configured" if configured else "not configured")
 
@@ -88,6 +88,17 @@ def create_app() -> FastAPI:
     # --- Routes ---
     app.include_router(health_router)
     app.include_router(chat_router)
+
+    @app.get("/", tags=["health"])
+    async def root() -> dict[str, str | None]:
+        """Root endpoint returning basic service info and useful paths."""
+        return {
+            "service": "Adaptive Multi-LLM Router API",
+            "status": "ok",
+            "version": "0.1.0",
+            "health": "/health",
+            "docs": "/docs" if settings.is_development else None,
+        }
 
     # --- Error handlers ---
     @app.exception_handler(422)

@@ -204,6 +204,38 @@ class RoutingPolicy:
                 return candidate
         return None
 
+    def get_ordered_candidates(self, routing_decision: RoutingDecision) -> list[ModelEntry]:
+        """
+        Return compatible candidates ordered by selection then descending score.
+
+        Ensures fallback tries the next best hard-constraint-compatible model.
+        """
+        candidate_map = {c.model_id: c for c in routing_decision.filter_result.candidates}
+        ordered: list[ModelEntry] = []
+        seen: set[str] = set()
+
+        selected = routing_decision.selected_model
+        if selected.model_id in candidate_map:
+            ordered.append(selected)
+            seen.add(selected.model_id)
+
+        sorted_scores = sorted(
+            routing_decision.decision_result.scores,
+            key=lambda s: s.score,
+            reverse=True,
+        )
+        for scored in sorted_scores:
+            if scored.model_id not in seen and scored.model_id in candidate_map:
+                ordered.append(candidate_map[scored.model_id])
+                seen.add(scored.model_id)
+
+        for candidate in routing_decision.filter_result.candidates:
+            if candidate.model_id not in seen:
+                ordered.append(candidate)
+                seen.add(candidate.model_id)
+
+        return ordered
+
 
 class RoutingError(Exception):
     """Raised when routing cannot produce a valid selection."""

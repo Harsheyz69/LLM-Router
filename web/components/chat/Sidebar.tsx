@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import type { Conversation } from "../../lib/types";
 import {
   PlusIcon, TrashIcon, SearchIcon, BotIcon, MenuIcon, CloseIcon,
@@ -34,14 +34,18 @@ export function Sidebar({
     c.title.toLowerCase().includes(search.toLowerCase())
   );
 
-  // Group conversations by recency — useMemo avoids server/client date mismatch
-  const now = useMemo(() => new Date(), []);
-  const today = filtered.filter(
-    (c) => now.getTime() - c.updatedAt.getTime() < 86_400_000
-  );
-  const older = filtered.filter(
-    (c) => now.getTime() - c.updatedAt.getTime() >= 86_400_000
-  );
+  // Group conversations by recency — compute timestamp in useEffect to avoid SSR prerender error
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    setNow(Date.now());
+  }, [conversations]);
+
+  const today = now === null
+    ? filtered
+    : filtered.filter((c) => now - c.updatedAt.getTime() < 86_400_000);
+  const older = now === null
+    ? []
+    : filtered.filter((c) => now - c.updatedAt.getTime() >= 86_400_000);
 
   const handleDelete = useCallback(
     (e: React.MouseEvent, id: string) => {
@@ -197,17 +201,20 @@ function ConversationItem({
   const preview = lastMsg?.content?.slice(0, 60) ?? "No messages yet";
 
   return (
-    <button
-      onClick={onSelect}
-      className={`w-full flex items-start gap-2 px-2 py-2 rounded-lg text-left group transition-all ${
+    <div
+      className={`w-full flex items-start gap-2 px-2 py-2 rounded-lg group transition-all ${
         isActive
           ? "bg-[var(--accent)]/12 border border-[var(--accent)]/20"
           : "hover:bg-[var(--surface-hover)] border border-transparent"
       }`}
-      aria-current={isActive ? "page" : undefined}
-      aria-label={`Open conversation: ${conversation.title}`}
     >
-      <div className="flex-1 min-w-0">
+      <button
+        type="button"
+        onClick={onSelect}
+        className="flex-1 min-w-0 text-left"
+        aria-current={isActive ? "page" : undefined}
+        aria-label={`Open conversation: ${conversation.title}`}
+      >
         <p
           className={`text-xs font-medium truncate leading-5 ${
             isActive ? "text-[var(--foreground)]" : "text-[var(--foreground-muted)]"
@@ -218,9 +225,10 @@ function ConversationItem({
         <p className="text-[10px] text-[var(--foreground-dim)] truncate leading-4 mt-0.5">
           {preview}
         </p>
-      </div>
+      </button>
 
       <button
+        type="button"
         onClick={onDelete}
         className={`shrink-0 mt-0.5 w-5 h-5 flex items-center justify-center rounded transition-all ${
           isDeleting
@@ -232,7 +240,7 @@ function ConversationItem({
       >
         <TrashIcon size={11} />
       </button>
-    </button>
+    </div>
   );
 }
 

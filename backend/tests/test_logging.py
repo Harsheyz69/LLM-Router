@@ -28,6 +28,18 @@ class TestSecretRedaction:
         assert "AIza" not in result
         assert "[REDACTED]" in result
 
+    def test_redacts_google_aq_key(self):
+        msg = "Google key: AQ.Ab8RN6SomethingLongEnoughToMatch12345"
+        result = redact_secrets(msg)
+        assert "AQ.Ab8RN6" not in result
+        assert "[REDACTED]" in result
+
+    def test_redacts_huggingface_key(self):
+        msg = "HF key: hf_abcdefghijklmnopqrstuvwxyz123456"
+        result = redact_secrets(msg)
+        assert "hf_abcdef" not in result
+        assert "[REDACTED]" in result
+
     def test_redacts_bearer_token(self):
         msg = "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.test.payload"
         result = redact_secrets(msg)

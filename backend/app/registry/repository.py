@@ -103,10 +103,10 @@ def _build_default_models() -> list[ModelEntry]:
             notes="Fast, cost-efficient Anthropic model.",
         ),
 
-        # ── Google Gemini ──────────────────────────────────
+        # ── Google Gemini (free-tier compatible) ───────────
         ModelEntry(
-            model_id="google/gemini-2.0-flash",
-            display_name="Gemini 2.0 Flash",
+            model_id="google/gemini-3-flash-preview",
+            display_name="Gemini 3 Flash",
             provider="google",
             deployment_type=DeploymentType.commercial_api,
             license_label="proprietary",
@@ -115,16 +115,16 @@ def _build_default_models() -> list[ModelEntry]:
             supports_tools=True,
             supports_streaming=True,
             supports_vision=True,
-            input_cost_per_million_tokens=0.10,
-            output_cost_per_million_tokens=0.40,
-            estimated_latency_ms=500,
-            quality_estimate=0.78,
-            litellm_model="gemini/gemini-2.0-flash",
-            notes="Google fast model with large context.",
+            input_cost_per_million_tokens=None,
+            output_cost_per_million_tokens=None,
+            estimated_latency_ms=600,
+            quality_estimate=0.84,
+            litellm_model="gemini/gemini-3-flash-preview",
+            notes="Google Gemini 3 Flash model.",
         ),
         ModelEntry(
-            model_id="google/gemini-2.5-pro",
-            display_name="Gemini 2.5 Pro",
+            model_id="google/gemini-3.1-flash-lite-preview",
+            display_name="Gemini 3.1 Flash-Lite",
             provider="google",
             deployment_type=DeploymentType.commercial_api,
             license_label="proprietary",
@@ -133,12 +133,50 @@ def _build_default_models() -> list[ModelEntry]:
             supports_tools=True,
             supports_streaming=True,
             supports_vision=True,
-            input_cost_per_million_tokens=1.25,
-            output_cost_per_million_tokens=10.00,
-            estimated_latency_ms=2500,
-            quality_estimate=0.93,
-            litellm_model="gemini/gemini-2.5-pro",
-            notes="Google flagship reasoning model.",
+            input_cost_per_million_tokens=None,
+            output_cost_per_million_tokens=None,
+            estimated_latency_ms=350,
+            quality_estimate=0.76,
+            litellm_model="gemini/gemini-3.1-flash-lite-preview",
+            notes="Google fast, lightweight Gemini model.",
+        ),
+        ModelEntry(
+            model_id="google/gemma-4-26b-a4b-it",
+            display_name="Gemma 4 26B (Google API)",
+            provider="google",
+            deployment_type=DeploymentType.hosted_open_model,
+            license_label="Gemma Terms of Use",
+            modalities=["text"],
+            context_window=128_000,
+            supports_tools=False,
+            supports_streaming=True,
+            supports_vision=False,
+            input_cost_per_million_tokens=None,
+            output_cost_per_million_tokens=None,
+            estimated_latency_ms=700,
+            quality_estimate=0.74,
+            litellm_model="gemini/gemma-4-26b-a4b-it",
+            notes="Open-weight Gemma 4 26B hosted on Google AI Studio.",
+        ),
+
+        # ── Hugging Face (hosted open-weight models) ───────
+        ModelEntry(
+            model_id="huggingface/meta-llama/Meta-Llama-3-8B-Instruct",
+            display_name="Meta Llama 3 8B Instruct (Hugging Face)",
+            provider="huggingface",
+            deployment_type=DeploymentType.hosted_open_model,
+            license_label="Meta Llama 3 Community License",
+            modalities=["text"],
+            context_window=8_192,
+            supports_tools=False,
+            supports_streaming=True,
+            supports_vision=False,
+            input_cost_per_million_tokens=None,
+            output_cost_per_million_tokens=None,
+            estimated_latency_ms=None,
+            quality_estimate=0.76,
+            litellm_model="huggingface/meta-llama/Meta-Llama-3-8B-Instruct",
+            notes="Hosted open-weight inference via Hugging Face Inference Providers.",
         ),
 
         # ── Ollama (local, self-hosted) ────────────────────
@@ -206,6 +244,8 @@ class ModelRegistry:
                 model.available = settings.has_provider_key("anthropic")
             elif model.provider == "google":
                 model.available = settings.has_provider_key("google")
+            elif model.provider == "huggingface":
+                model.available = settings.has_provider_key("huggingface")
             elif model.provider == "ollama":
                 # Ollama is assumed available if URL is configured;
                 # actual health is checked at runtime

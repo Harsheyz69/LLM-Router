@@ -17,7 +17,9 @@ import sys
 _SECRET_PATTERNS = [
     re.compile(r"(sk-[a-zA-Z0-9]{20,})", re.IGNORECASE),          # OpenAI-style
     re.compile(r"(AIza[a-zA-Z0-9_-]{30,})", re.IGNORECASE),       # Google-style
+    re.compile(r"(AQ\.[a-zA-Z0-9_-]{20,})"),                       # Google-style (AQ.)
     re.compile(r"(sk-ant-[a-zA-Z0-9_-]{20,})", re.IGNORECASE),    # Anthropic-style
+    re.compile(r"(hf_[a-zA-Z0-9]{20,})", re.IGNORECASE),          # Hugging Face-style
     re.compile(r"(Bearer\s+[a-zA-Z0-9._\-]+)", re.IGNORECASE),    # Bearer tokens
     re.compile(r"(api[_-]?key\s*[=:]\s*\S+)", re.IGNORECASE),     # key=value
 ]

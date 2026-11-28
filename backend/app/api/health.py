@@ -31,6 +31,7 @@ async def health_check() -> HealthResponse:
         "openai": settings.has_provider_key("openai"),
         "anthropic": settings.has_provider_key("anthropic"),
         "google": settings.has_provider_key("google"),
+        "huggingface": settings.has_provider_key("huggingface"),
         "ollama": bool(settings.ollama_base_url),
     }
 

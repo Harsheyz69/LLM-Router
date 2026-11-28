@@ -16,6 +16,8 @@ from fastapi.testclient import TestClient
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["ANTHROPIC_API_KEY"] = ""
 os.environ["GOOGLE_API_KEY"] = ""
+os.environ["HUGGINGFACE_API_KEY"] = ""
+os.environ["OLLAMA_BASE_URL"] = "http://localhost:11434"
 os.environ["APP_ENV"] = "testing"
 
 
@@ -52,10 +54,11 @@ class TestHealthEndpoint:
         response = client.get("/health")
         data = response.json()
         providers = data["providers"]
-        # With empty keys, commercial providers should be false
+        # With empty keys, commercial/hosted providers should be false
         assert providers["openai"] is False
         assert providers["anthropic"] is False
         assert providers["google"] is False
+        assert providers["huggingface"] is False
         # Ollama should be true (URL is configured by default)
         assert providers["ollama"] is True
 
