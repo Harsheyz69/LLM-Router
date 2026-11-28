@@ -283,15 +283,18 @@ interface MessageListProps {
 }
 
 export function MessageList({ messages, onRetry }: MessageListProps) {
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = listRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [messages]);
 
   if (messages.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-6 px-4 text-center">
+      <div className="flex flex-1 min-h-0 flex-col items-center justify-center gap-6 px-4 text-center overflow-y-auto">
         <div className="w-16 h-16 rounded-2xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center">
           <BotIcon size={32} className="text-[var(--accent)]" />
         </div>
@@ -318,7 +321,13 @@ export function MessageList({ messages, onRetry }: MessageListProps) {
   }
 
   return (
-    <div className="flex flex-col py-2 overflow-y-auto flex-1" role="log" aria-live="polite" aria-label="Conversation">
+    <div
+      ref={listRef}
+      className="flex flex-col py-2 overflow-y-auto flex-1 min-h-0"
+      role="log"
+      aria-live="polite"
+      aria-label="Conversation"
+    >
       {messages.map((msg) => (
         <ChatMessage
           key={msg.id}
@@ -326,7 +335,6 @@ export function MessageList({ messages, onRetry }: MessageListProps) {
           onRetry={onRetry && msg.role === "assistant" ? () => onRetry(msg.id) : undefined}
         />
       ))}
-      <div ref={bottomRef} />
     </div>
   );
 }

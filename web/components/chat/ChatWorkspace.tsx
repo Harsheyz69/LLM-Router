@@ -276,7 +276,7 @@ export default function ChatWorkspace() {
   const title = activeConversation?.title ?? "Adaptive LLM Router";
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[var(--background)]">
+    <div className="flex h-dvh overflow-hidden bg-[var(--background)]">
       <Sidebar
         conversations={conversations}
         activeId={activeId}
@@ -288,7 +288,7 @@ export default function ChatWorkspace() {
       />
 
       {/* Main content */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
+      <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
         <TopBar
           title={title}
           onMenuToggle={() => setSidebarOpen((v) => !v)}
@@ -296,8 +296,8 @@ export default function ChatWorkspace() {
           providerStatus={providerStatus}
         />
 
-        <main className="flex flex-col flex-1 overflow-hidden">
-          <div className="flex flex-col flex-1 overflow-hidden max-w-3xl mx-auto w-full">
+        <main className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="flex flex-col flex-1 min-h-0 overflow-hidden max-w-3xl mx-auto w-full">
             <MessageList
               messages={activeConversation?.messages ?? []}
               onRetry={handleRetry}
