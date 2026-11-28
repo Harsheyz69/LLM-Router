@@ -31,9 +31,9 @@ services:
       # - key: GOOGLE_API_KEY
       #   value: ...
 
-      # CORS: replace with your Vercel frontend URL after deploying
+      # CORS: Vercel frontend URL
       - key: CORS_ORIGINS
-        value: https://your-app.vercel.app
+        value: https://llmrouting.vercel.app,http://localhost:3000
 
       # Disable Ollama on cloud (no local GPU)
       - key: OLLAMA_BASE_URL
