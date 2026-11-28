@@ -1,0 +1,40 @@
+# Render deployment config — https://render.com/docs/blueprint-spec
+# Deploy: connect GitHub repo in Render dashboard, pick "Blueprint"
+
+services:
+  - type: web
+    name: llm-router-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    plan: free          # upgrade to starter ($7/mo) to avoid spin-down
+    region: oregon      # or frankfurt, singapore, ohio
+    autoDeploy: true    # re-deploy on every push to main
+
+    # Environment variables — set SECRET values in Render dashboard, not here
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_LOG_LEVEL
+        value: info
+      - key: MAX_PROMPT_LENGTH
+        value: "32000"
+      - key: REQUEST_TIMEOUT_SECONDS
+        value: "120"
+
+      # Set these in Render dashboard → Environment tab (keep them secret)
+      # - key: OPENAI_API_KEY
+      #   value: ...
+      # - key: ANTHROPIC_API_KEY
+      #   value: ...
+      # - key: GOOGLE_API_KEY
+      #   value: ...
+
+      # CORS: replace with your Vercel frontend URL after deploying
+      - key: CORS_ORIGINS
+        value: https://your-app.vercel.app
+
+      # Disable Ollama on cloud (no local GPU)
+      - key: OLLAMA_BASE_URL
+        value: ""

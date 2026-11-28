@@ -1,3 +1,4 @@
+
 # AGENTS.md — Adaptive Multi-LLM Router Web Application
 
 This file defines the working rules for AI coding agents and human contributors working in this repository. Follow it alongside `context.md` and the current source code.
